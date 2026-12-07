@@ -1,0 +1,10 @@
+backend/.venv/
+backend/downloads/
+__pycache__/
+*.pyc
+cookies.txt
+.DS_Store
+dist/
+*.jks
+*.keystore
+keystore.properties

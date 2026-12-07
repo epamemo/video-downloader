@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Video Downloader</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #f6f7fb; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+      --line: #e2e8f0; --accent: #2563eb; --accent-2: #1d4ed8; --danger: #dc2626; --ok: #16a34a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0b1120; --card: #111827; --text: #e5e7eb; --muted: #94a3b8;
+              --line: #1f2937; --accent: #3b82f6; --accent-2: #60a5fa; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+           background: var(--bg); color: var(--text); }
+    main { max-width: 640px; margin: 0 auto; padding: 40px 16px 64px; }
+    h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    form { display: flex; gap: 8px; }
+    input[type=url], input[type=text] { flex: 1; min-width: 0; padding: 12px 14px; font: inherit; color: inherit;
+           background: transparent; border: 1px solid var(--line); border-radius: 10px; outline: none; }
+    input:focus { border-color: var(--accent); }
+    button { font: inherit; border: 0; border-radius: 10px; padding: 12px 16px; cursor: pointer;
+             background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
+    button:hover { background: var(--accent-2); }
+    button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+    button:disabled { opacity: .5; cursor: default; }
+    .sites { color: var(--muted); font-size: 13px; margin-top: 10px; }
+    .result { margin-top: 16px; display: none; }
+    .media { display: flex; gap: 14px; align-items: flex-start; }
+    .media img { width: 160px; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; background: var(--line); flex: none; }
+    .media h2 { font-size: 17px; margin: 0 0 4px; line-height: 1.35; overflow-wrap: anywhere; }
+    .meta { color: var(--muted); font-size: 14px; }
+    .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 16px; }
+    .progress { margin-top: 16px; display: none; }
+    .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+    .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+    .status { font-size: 14px; color: var(--muted); margin-top: 6px; }
+    .error { color: var(--danger); margin-top: 12px; font-size: 14px; display: none; }
+    .done a { color: var(--ok); font-weight: 600; }
+    details { margin-top: 24px; color: var(--muted); font-size: 14px; }
+    details input { width: 100%; margin-top: 8px; }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
+               border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 480px) {
+      form { flex-wrap: wrap; } form input { flex-basis: 100%; } form button { flex: 1; }
+      .media { flex-direction: column; } .media img { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Video Downloader</h1>
+  <p class="sub">Tempel link video, pilih kualitas, lalu download.</p>
+
+  <div class="card">
+    <form id="form">
+      <input id="url" type="text" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" required />
+      <button type="button" class="ghost" id="paste">Tempel</button>
+      <button type="submit" id="go">Cari</button>
+    </form>
+    <div class="sites">YouTube · Facebook · Instagram · TikTok · X/Twitter · Reddit · Vimeo · dan 1000+ situs lain</div>
+
+    <div class="error" id="error"></div>
+
+    <div class="result" id="result">
+      <div class="media">
+        <img id="thumb" alt="" referrerpolicy="no-referrer" />
+        <div>
+          <h2 id="title"></h2>
+          <div class="meta" id="meta"></div>
+        </div>
+      </div>
+      <div class="options" id="options"></div>
+      <div class="progress" id="progress">
+        <div class="bar"><div id="barFill"></div></div>
+        <div class="status" id="status"></div>
+      </div>
+    </div>
+  </div>
+
+  <details id="settings">
+    <summary>Pengaturan</summary>
+    <label>Token API (hanya kalau server memakai API_TOKEN)
+      <input id="token" type="text" placeholder="kosongkan jika tidak ada" />
+    </label>
+  </details>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+$("token").value = store.get("token");
+$("token").addEventListener("change", (e) => store.set("token", e.target.value.trim()));
+
+let current = null;   // info video terakhir
+let polling = null;
+
+async function api(path, body) {
+  const headers = { "Content-Type": "application/json" };
+  const token = $("token").value.trim();
+  if (token) headers["X-API-Token"] = token;
+  const res = await fetch(path, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
+  return data;
+}
+
+function showError(msg) { $("error").textContent = msg; $("error").style.display = msg ? "block" : "none"; }
+function fmtDuration(s) {
+  if (!s) return "";
+  s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+}
+function fmtBytes(b) {
+  if (!b) return ""; const u = ["B","KB","MB","GB"]; let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return b.toFixed(i ? 1 : 0) + " " + u[i];
+}
+
+$("paste").addEventListener("click", async () => {
+  try { $("url").value = (await navigator.clipboard.readText()).trim(); $("form").requestSubmit(); }
+  catch { $("url").focus(); }
+});
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = $("url").value.trim();
+  if (!url) return;
+  clearInterval(polling);
+  showError("");
+  $("result").style.display = "none";
+  $("go").disabled = true;
+  $("go").innerHTML = '<span class="spinner"></span>Mencari';
+  try {
+    current = await api("/api/info", { url });
+    renderInfo(current);
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    $("go").disabled = false;
+    $("go").textContent = "Cari";
+  }
+});
+
+function renderInfo(info) {
+  $("thumb").src = info.thumbnail || "";
+  $("thumb").style.display = info.thumbnail ? "" : "none";
+  $("title").textContent = info.title;
+  $("meta").textContent = [info.site, info.uploader, fmtDuration(info.duration)].filter(Boolean).join(" · ");
+  $("options").innerHTML = "";
+  for (const opt of info.options) {
+    const b = document.createElement("button");
+    b.className = opt.id === "best" ? "" : "ghost";
+    b.textContent = opt.label;
+    b.onclick = () => startDownload(opt);
+    $("options").appendChild(b);
+  }
+  $("progress").style.display = "none";
+  $("result").style.display = "block";
+}
+
+async function startDownload(opt) {
+  showError("");
+  setOptionsDisabled(true);
+  $("progress").style.display = "block";
+  $("progress").classList.remove("done");
+  setProgress(0, "Menyiapkan…");
+  try {
+    const { job_id } = await api("/api/download", { url: current.url, quality: opt.id });
+    polling = setInterval(() => poll(job_id), 1000);
+  } catch (err) {
+    showError(err.message); setOptionsDisabled(false); $("progress").style.display = "none";
+  }
+}
+
+async function poll(id) {
+  let job;
+  try { job = await api(`/api/jobs/${id}`); } catch (err) { clearInterval(polling); showError(err.message); setOptionsDisabled(false); return; }
+  if (job.status === "queued") setProgress(0, "Antre…");
+  else if (job.status === "downloading") {
+    const extra = [job.speed ? fmtBytes(job.speed) + "/s" : "", job.eta ? "sisa " + fmtDuration(job.eta) : ""].filter(Boolean).join(" · ");
+    setProgress(job.progress, `Mengunduh di server… ${job.progress}%${extra ? " · " + extra : ""}`);
+  } else if (job.status === "processing") setProgress(100, "Memproses (menggabungkan video & audio)…");
+  else if (job.status === "error") {
+    clearInterval(polling); showError(job.error || "Gagal mengunduh."); $("progress").style.display = "none"; setOptionsDisabled(false);
+  } else if (job.status === "done") {
+    clearInterval(polling);
+    const token = $("token").value.trim();
+    const href = `/api/jobs/${id}/file` + (token ? `?token=${encodeURIComponent(token)}` : "");
+    setProgress(100, "");
+    $("status").innerHTML = "";
+    const a = document.createElement("a");
+    a.href = href; a.textContent = `Selesai — simpan ${job.filename} (${fmtBytes(job.filesize)})`;
+    $("status").appendChild(a);
+    $("progress").classList.add("done");
+    a.click();  // langsung picu download di browser
+    setOptionsDisabled(false);
+  }
+}
+
+function setProgress(pct, text) { $("barFill").style.width = pct + "%"; $("status").textContent = text; }
+function setOptionsDisabled(v) { for (const b of $("options").querySelectorAll("button")) b.disabled = v; }
+
+// Link dari ?url= atau dari Web Share Target (PWA): ?text=… / ?title=…
+const params = new URLSearchParams(location.search);
+const shared = params.get("url") || params.get("text") || params.get("title");
+if (shared) {
+  const m = shared.match(/https?:\/\/\S+/);
+  $("url").value = m ? m[0] : shared;
+  history.replaceState(null, "", "/");
+  $("form").requestSubmit();
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+</script>
+</body>
+</html>
